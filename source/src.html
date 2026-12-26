@@ -95,7 +95,7 @@ textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-col
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mcg-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mcg-'+k,JSON.stringify(v))}catch{}}};
-let owner='',games=[],cur=null,ply=0,flip=false,shown=30,busy=false,stopFlag=false,me='';
+let lastLoad=0,owner='',games=[],cur=null,ply=0,flip=false,shown=30,busy=false,stopFlag=false,me='';
 const cache=LS.get('an19',{});
 const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -107,12 +107,12 @@ addEventListener('popstate',leave);
 const db=new Promise(r=>{try{const q=indexedDB.open('mcg',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
 const dbGet=async k=>{const d=await db;return d&&new Promise(r=>{const q=d.transaction('m').objectStore('m').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
 const dbSet=async(k,v)=>{const d=await db;try{d&&d.transaction('m','readwrite').objectStore('m').put(v,k)}catch{}};
-async function getJ(u){for(let i=0;;i++){let r;try{r=await fetch(u)}catch(e){if(i>1)throw Error('net')}
+async function getJ(u){for(let i=0;;i++){let r;try{r=await fetch(u,{cache:'no-cache'})}catch(e){if(i>1)throw Error('net')}
  if(r?.ok)return r.json();if(r?.status===404||r?.status===410)throw Error('404');if(i>1)throw Error('net');await new Promise(s=>setTimeout(s,1000*(i+1)))}}
 async function load(){
  me=$('user').value.trim().toLowerCase();if(!me||$('go').disabled)return;
  if(owner!==me){games=[];cur=null}
- LS.set('user',me);LS.set('span',$('span').value);$('go').disabled=true;$('msg').textContent='Contacting Chess.com…';
+ lastLoad=Date.now();LS.set('user',me);LS.set('span',$('span').value);$('go').disabled=true;$('msg').textContent='Contacting Chess.com…';
  try{const all=(await getJ(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives||[];
   const want=all.slice(-+$('span').value),out=[];
   for(let i=want.length-1;i>=0;i--){$('msg').textContent=`Getting month ${want.length-i} of ${want.length}…`;
@@ -120,7 +120,7 @@ async function load(){
    let g=(last||now)?null:await dbGet(m);
    if(!g){g=(await getJ(m)).games||[];if(!last&&!now)dbSet(m,g)}
    out.push(...g)}
-  setGames([...out.map(fromApi).filter(Boolean),...games.filter(g=>g.hand)]);
+  const next=[...out.map(fromApi).filter(Boolean),...games.filter(g=>g.hand)],key=a=>[...new Set(a.map(g=>g.id))].sort().join();if(owner!==me||key(next)!==key(games))setGames(next);
   $('msg').textContent=games.length?`${games.length} games loaded. Newest: ${games[0].date}.`:'No standard chess games found for this username.';
  }catch(e){const nf=e.message==='404';if(!nf&&!games.length){const o=await dbGet('saved:'+me);if(o?.length)setGames(o)}
   if(!nf&&games.length){$('msg').textContent=`${navigator.onLine===false?'You are offline':'Could not reach Chess.com'}. Showing ${games.length} saved games. Analysis still works.`;$('go').disabled=false;return}
@@ -266,6 +266,9 @@ $('copy').onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(
 $('auto').checked=LS.get('auto',false);$('auto').onchange=()=>{LS.set('auto',$('auto').checked);if(!$('auto').checked)speechSynthesis.cancel()};if(TTS){fillVoices();speechSynthesis.addEventListener?.('voiceschanged',fillVoices);$('voice').onchange=()=>{LS.set('voice',$('voice').value);speak('Knight to f3 was a good move.')}}
 $('user').value=LS.get('user','');$('span').value=LS.get('span','3');draw();
 (async()=>{me=$('user').value;if(!me)return;const o=await dbGet('saved:'+me);if(o?.length)setGames(o);load()})();
+/* coming back to the app fetches new games by itself */
+const wake=()=>{if(!document.hidden&&!busy&&owner&&$('user').value.trim().toLowerCase()===owner&&Date.now()-lastLoad>20000)load()};
+document.addEventListener('visibilitychange',wake);addEventListener('online',wake);
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){const had=!!navigator.serviceWorker.controller;
  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>addEventListener('visibilitychange',()=>document.hidden||r.update().catch(()=>{}))).catch(()=>{});
