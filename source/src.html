@@ -64,6 +64,7 @@ textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-col
 <label>How far back<select id="span"><option value="1">Latest month played</option><option value="3" selected>Last 3 months played</option><option value="12">Last 12 months played</option><option value="999">Everything</option></select></label>
 <button class="p" id="go">Get my games</button><button type="button" id="pst">Paste game</button><button type="button" id="dl" disabled>Download PGN</button></form>
 <p id="msg" class="dim" role="status">Your games are fetched each time you open the app. No password or subscription is needed.</p>
+<div id="side" hidden style="margin:8px 0"><p><b>Which side did you play?</b> The copied text doesn't say.</p><div class="row"><button type="button" data-s="w">White</button><button type="button" data-s="b">Black</button></div></div>
 <details id="man"><summary>Add games by hand instead</summary><p class="dim">Use this if fetching fails. Enter your username above, then choose a PGN file or paste PGN text here.</p>
 <input type="file" id="file" accept=".pgn,.txt" aria-label="PGN file"><textarea id="paste" aria-label="PGN text"></textarea><button id="addp">Add these games</button></details>
 </div></header>
@@ -141,20 +142,35 @@ const hm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
 const day=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
 function fromApi(g){if(g.rules!=='chess'||!g.pgn)return null;const w=g.white.username.toLowerCase()===me,a=w?g.white:g.black,b=w?g.black:g.white;
  return{id:g.url,url:g.url,pgn:g.pgn,w,opp:b.username,my:a.rating,or:b.rating,res:a.result==='win'?'Won':DR.includes(a.result)?'Drew':'Lost',how:HOW[a.result==='win'?b.result:a.result]||'',t:g.end_time*1000,date:day(g.end_time*1000),speed:g.time_class,op:opening(g.pgn)}}
-function fromPgn(p){const W=tag(p,'White').toLowerCase(),B=tag(p,'Black').toLowerCase(),v=tag(p,'Variant');if((W!==me&&B!==me)||(v&&v!=='Standard'))return null;
- const w=W===me,r=tag(p,'Result');if(!/^(1-0|0-1|1\/2-1\/2)$/.test(r))return null;
+function fromPgn(p,side){const W=tag(p,'White').toLowerCase(),B=tag(p,'Black').toLowerCase(),v=tag(p,'Variant');if((side===undefined&&W!==me&&B!==me)||(v&&v!=='Standard'))return null;
+ const w=side??W===me,r=tag(p,'Result');if(side===undefined&&!/^(1-0|0-1|1\/2-1\/2)$/.test(r))return null;
  const tc=tag(p,'TimeControl'),[b,i]=tc.split('+').map(Number),s=b+40*(i||0),t=Date.parse((tag(p,'UTCDate')||tag(p,'Date')).replace(/\./g,'-')+'T'+(tag(p,'UTCTime')||'12:00:00')+'Z');
- const url=tag(p,'Link');return{id:url||W+B+t+p.length,url,pgn:p,w,opp:tag(p,w?'Black':'White'),my:+tag(p,w?'WhiteElo':'BlackElo')||'',or:+tag(p,w?'BlackElo':'WhiteElo')||'',res:r[0]==='1'&&r[1]==='/'?'Drew':(r==='1-0')===w?'Won':'Lost',how:(tag(p,'Termination').match(/ (by \w+|on time)\b.*$/)||[])[1]||'',t:Date.parse(tag(p,'EndDate').replace(/\./g,'-')+'T'+tag(p,'EndTime')+'Z')||t||0,date:day(t),speed:tc.includes('/')?'daily':!s?'other':s<180?'bullet':s<600?'blitz':'rapid',op:opening(p)}}
+ const url=tag(p,'Link');return{id:url||W+B+t+p.length+moves(p).slice(0,80),url,pgn:p,w,opp:tag(p,w?'Black':'White')||(side===undefined?'':'unknown opponent'),my:+tag(p,w?'WhiteElo':'BlackElo')||'',or:+tag(p,w?'BlackElo':'WhiteElo')||'',res:!/\d/.test(r)?'Pasted':r[0]==='1'&&r[1]==='/'?'Drew':(r==='1-0')===w?'Won':'Lost',how:(tag(p,'Termination').match(/ (by \w+|on time)\b.*$/)||[])[1]||'',t:Date.parse(tag(p,'EndDate').replace(/\./g,'-')+'T'+tag(p,'EndTime')+'Z')||t||(side===undefined?0:Date.now()),date:day(t||(side===undefined?NaN:Date.now())),speed:tc.includes('/')?'daily':!s?'other':s<180?'bullet':s<600?'blitz':'rapid',op:opening(p)}}
 const gkey=g=>['UTCDate','UTCTime','White','Black'].map(t=>tag(g.pgn,t).toLowerCase()).join('|');
 /* one entry per game, whichever source it came from; analysis follows the entry that is kept */
-function uniq(a){const m=new Map;for(const g of a){const k=tag(g.pgn,'UTCTime')?gkey(g):g.id,o=m.get(k);if(!o)m.set(k,g);else if(cache[g.id]&&!cache[o.id])cache[o.id]=cache[g.id]}return[...m.values()]}
+function uniq(a){const m=new Map;for(const g of a){const k=tag(g.pgn,'UTCTime')?gkey(g):g.id,o=m.get(k);if(!o)m.set(k,g);else if(cache[g.id]&&!cache[o.id])cache[o.id]=cache[g.id]}const v=[...m.values()],full=new Map(v.filter(g=>tag(g.pgn,'UTCTime')).map(g=>[moves(g.pgn),g]));return v.filter(g=>{if(tag(g.pgn,'UTCTime')||!g.hand)return true;const o=full.get(moves(g.pgn));if(!o)return true;if(cache[g.id]&&!cache[o.id])cache[o.id]=cache[g.id];return false})}
 function setGames(a){const was=cur?.id,at=ply,fl=flip;owner=me;games=uniq(a).sort((x,y)=>y.t-x.t);shown=page();dbSet('saved:'+me,games.map(({mv,fen,black0,bad,...g})=>g));
  $('dl').disabled=!games.length;$('all').hidden=!games.length;
  const f=$('ft').value;$('ft').innerHTML='<option value="">All speeds</option>'+[...new Set(games.map(g=>g.speed))].map(s=>`<option>${esc(s)}</option>`).join('');$('ft').value=f;if($('ft').selectedIndex<0)$('ft').value='';
  stats();list();report();const same=games.find(g=>g.id===was);if(games.length){open_(same||games[0],same?at:0);if(same){flip=fl;draw()}}}
 $('pst').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{$('man').open=true;$('paste').focus();$('msg').textContent='Your browser did not allow reading the clipboard. Paste the PGN in the box below, then tap Add these games.';return}
- if(!/^\[Event /m.test(t)){$('msg').textContent=/chess\.com\/(game|live|daily|analysis)/.test(t)?'You copied a link. In Chess.com, open the game, tap Share and copy the PGN instead.':'No PGN on the clipboard. In Chess.com, open the game, tap Share, copy the PGN, then tap Paste game again.';return}
- $('paste').value=t.replace(/\r/g,'');$('addp').click()};
+ addText(t)};
+const moves=p=>p.replace(/^\s*\[[^\n]*\]\s*$/gm,'').replace(/\{[^}]*\}|\([^)]*\)|\$\d+|\d+\.+|[?!]+/g,' ').replace(/(1-0|0-1|1\/2-1\/2|\*)\s*$/,'').replace(/\s+/g,' ').trim();
+/* accepts full PGN, PGN with few or no headers, and bare moves */
+function addText(t,side){const say=x=>$('msg').textContent=x;$('side').hidden=true;me=$('user').value.trim().toLowerCase();
+ if(!me){say('Enter your username first.');$('user').focus();return}
+ t=t.replace(/[\u200b-\u200f\u2060\ufeff]/g,'').replace(/[\u00a0\u202f]/g,' ').replace(/[“”]/g,'"').replace(/\r\n?/g,'\n').replace(/\]\s*(?=\[[A-Z]\w* ")/g,']\n').replace(/\]\s*(?=1\. ?\S)/,']\n\n').trim();
+ const a=t.search(/\[[A-Z]\w* "|(^|\s)1\. ?[a-hNO]/);if(a>0)t=t.slice(a).trim();
+ if((t.match(/\[Event "/g)||[]).length>1){$('paste').value=t;$('addp').click();return}
+ const c=new Chess,ok=a>=0&&c.load_pgn(t,{sloppy:true})&&c.history().length;
+ if(!ok){say(/chess\.com\/\S+/.test(t)&&!/1\. ?\S/.test(t)?'You copied a link, not the moves. In Chess.com, look for Copy PGN or a PGN tab.':t?'Could not read a game from what you copied. It starts with: "'+t.slice(0,70).replace(/\s+/g,' ')+'"':'The clipboard is empty. Copy the PGN in Chess.com, then tap Paste game again.');return}
+ const W=tag(t,'White'),B=tag(t,'Black'),mine=[W,B].map(x=>x.toLowerCase()===me);
+ if(!mine[0]&&!mine[1]&&!side){say(W&&B?`This game is ${W} against ${B}, and neither matches "${me}".`:'');$('side').hidden=false;$('side').onclick=e=>{const b=e.target.closest('[data-s]');if(b)addText(t,b.dataset.s)};return}
+ const w=mine[0]||(!mine[1]&&side==='w'),r=(t.match(/(1-0|0-1|1\/2-1\/2)\s*$/)||[])[1]||(c.in_checkmate()?(c.turn()==='b'?'1-0':'0-1'):'');
+ if(!/^(1-0|0-1|1\/2-1\/2)$/.test(tag(t,'Result')))t=t.replace(/^\[Result .*\]\n?/m,'').replace(/^/,`[Result "${r||'*'}"]\n`+(t[0]==='['?'':'\n'));
+ const g=fromPgn(t,w);if(!g){say('This looks like a chess variant, which the app cannot analyze.');return}g.hand=1;
+ const mv=moves(t),old=games.find(x=>gkey(x)===gkey(g)&&tag(t,'UTCTime')||moves(x.pgn)===mv&&mv.split(' ').length>14);
+ LS.set('user',me);(async()=>{if(owner!==me)games=(await dbGet('saved:'+me))||[];if(!old)setGames([g,...games]);const q=old||games.find(x=>x.id===g.id);say(old?'That game is already in your list.':'Game '+(g.opp?'against '+g.opp+' ':'')+'added.');if(q){open_(q);enter()}})()}
 $('addp').onclick=async()=>{me=$('user').value.trim().toLowerCase();if(!me){$('msg').textContent='Enter your username first, so the page knows which side you played.';$('user').focus();return}
  LS.set('user',me);let t=$('paste').value;if($('file').files[0])t+='\n\n'+await $('file').files[0].text();
  const n=t.split(/(?=^\[Event ")/m).filter(x=>x.startsWith('[Event')).map(x=>fromPgn(x.trim())).filter(Boolean);
@@ -167,9 +183,9 @@ $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObject
 const score=a=>{const w=a.filter(g=>g.res==='Won').length,d=a.filter(g=>g.res==='Drew').length;return{n:a.length,w,d,p:a.length?Math.round(100*(w+d/2)/a.length):0}};
 const bar=(n,a)=>{const s=score(a);return`<div class="bar"><span>${esc(n)}</span><span class="trk"><i style="width:${100*s.w/s.n}%"></i><i style="width:${100*s.d/s.n}%"></i></span><span>${s.p}% of ${s.n}</span></div>`};
 const group=(a,k)=>{const m={};a.forEach(g=>(m[k(g)]??=[]).push(g));return Object.entries(m).sort((x,y)=>y[1].length-x[1].length)};
-function stats(){if(!games.length)return;const s=score(games);$('nums').innerHTML=[[s.n,'games'],[s.w,'won'],[s.d,'drawn'],[s.n-s.w-s.d,'lost']].map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join('');
+function stats(){if(!games.length)return;const all=games;{games=all.filter(g=>g.res!=='Pasted')}try{const s=score(games);$('nums').innerHTML=[[s.n,'games'],[s.w,'won'],[s.d,'drawn'],[s.n-s.w-s.d,'lost']].map(x=>`<div><b>${x[0]}</b>${x[1]}</div>`).join('');
  $('cs').innerHTML=group(games,g=>g.w?'White':'Black').concat(group(games,g=>g.speed)).map(x=>bar(...x)).join('');
- $('op').innerHTML=group(games,g=>named(family(g.op))+(g.w?', as White':', as Black')).slice(0,8).map(x=>bar(...x)).join('')}
+ $('op').innerHTML=group(games,g=>named(family(g.op))+(g.w?', as White':', as Black')).slice(0,8).map(x=>bar(...x)).join('')}finally{games=all}}
 function list(){const a=games.filter(g=>(!$('fr').value||g.res===$('fr').value)&&(!$('ft').value||g.speed===$('ft').value));
  $('list').innerHTML=a.slice(0,shown).map(g=>`<button class="g${g===cur?' on':''}" data-i="${games.indexOf(g)}"><span class="${g.res}">${g.res}</span><span>${esc(g.opp)} ${g.or?`(${esc(g.or)})`:''}<small>${g.w?'White':'Black'}, ${esc(named(g.op))}</small></span><small>${esc(g.date)}<br>${esc(g.speed)}${cache[g.id]?', analyzed':''}</small></button>`).join('')||'<p>No games match these filters.</p>';
  $('more').hidden=a.length<=shown}
@@ -179,7 +195,7 @@ $('list').onclick=e=>{const b=e.target.closest('.g');if(b){open_(games[b.dataset
 /* replay */
 function parse(g){if(g.mv)return g;const c=new Chess;if(!c.load_pgn(g.pgn,{sloppy:true})){g.mv=[];g.fen=[START];g.bad=1;return g}
  const h=c.history({verbose:true}),r=new Chess,f=tag(g.pgn,'FEN');if(f)r.load(f);g.fen=[r.fen()];g.mv=h;for(const m of h){r.move(m);g.fen.push(r.fen())}g.black0=g.fen[0].split(' ')[1]==='b';return g}
-function open_(g,p){cur=parse(g);ply=p??0;flip=!g.w;$('gt').textContent=`${g.res} against ${g.opp}`;
+function open_(g,p){cur=parse(g);ply=p??0;flip=!g.w;$('gt').textContent=g.res==='Pasted'?'Pasted game':`${g.res} against ${g.opp}`;
  $('gs').textContent=[g.how&&g.res+' '+g.how,'You played '+(g.w?'White':'Black')+(g.my?` (${g.my})`:''),named(g.op),g.speed,g.date].filter(Boolean).join(' · ');
  $('lnk').hidden=!/^https:\/\/www\.chess\.com\//.test(g.url);if(!$('lnk').hidden)$('lnk').href=g.url;$('moves').hidden=!g.mv.length;draw();list()}
 const mvNo=(g,i)=>{const k=i+(g.black0?1:0);return Math.floor(k/2)+1+(k%2?'…':'.')};
