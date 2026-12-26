@@ -270,7 +270,9 @@ $('user').value=LS.get('user','');$('span').value=LS.get('span','3');draw();
 (async()=>{me=$('user').value;if(!me)return;const o=await dbGet('saved:'+me);if(o?.length)setGames(o);load()})();
 /* coming back to the app fetches new games by itself */
 const wake=()=>{if(!document.hidden&&!busy&&owner&&$('user').value.trim().toLowerCase()===owner&&Date.now()-lastLoad>20000)load()};
-document.addEventListener('visibilitychange',wake);addEventListener('online',wake);
+/* a finished game can take a few minutes to reach the public data, so keep looking for 15 minutes */
+let seen=Date.now();setInterval(()=>{if(Date.now()-seen<9e5)wake()},6e4);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen=Date.now();wake()});addEventListener('online',wake);
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){const had=!!navigator.serviceWorker.controller;
  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>addEventListener('visibilitychange',()=>document.hidden||r.update().catch(()=>{}))).catch(()=>{});
