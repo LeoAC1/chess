@@ -62,7 +62,7 @@ textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-col
 <form id="f" class="row" style="align-items:end;margin-top:12px">
 <label>Chess.com username<input id="user" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
 <label>How far back<select id="span"><option value="1">Latest month played</option><option value="3" selected>Last 3 months played</option><option value="12">Last 12 months played</option><option value="999">Everything</option></select></label>
-<button class="p" id="go">Get my games</button><button type="button" id="dl" disabled>Download PGN</button></form>
+<button class="p" id="go">Get my games</button><button type="button" id="pst">Paste game</button><button type="button" id="dl" disabled>Download PGN</button></form>
 <p id="msg" class="dim" role="status">Your games are fetched each time you open the app. No password or subscription is needed.</p>
 <details id="man"><summary>Add games by hand instead</summary><p class="dim">Use this if fetching fails. Enter your username above, then choose a PGN file or paste PGN text here.</p>
 <input type="file" id="file" accept=".pgn,.txt" aria-label="PGN file"><textarea id="paste" aria-label="PGN text"></textarea><button id="addp">Add these games</button></details>
@@ -124,7 +124,7 @@ async function load(fresh){
     if(top)try{const t=await getJ(m+'/pgn?t='+Math.floor(Date.now()/3e4),true);extra=t.split(/(?=^\[Event ")/m).filter(x=>x.startsWith('[Event')).map(x=>fromPgn(x.trim())).filter(Boolean)}catch{};if(!last&&!now)dbSet(m,g)}
    out.push(...g)}
   const next=uniq([...out.map(fromApi).filter(Boolean),...extra,...games.filter(g=>g.hand||g.t>=from)]),key=a=>[...new Set(a.map(g=>g.id))].sort().join();if(owner!==me||key(next)!==key(games))setGames(next);
-  $('msg').textContent=games.length?`${games.length} games loaded. Newest: ${games[0].opp}, ${new Date(games[0].t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. Checked at ${hm(Date.now())}.${listAge?` Chess.com's list was made at ${hm(listAge)}${new Date(listAge).toDateString()===new Date().toDateString()?'':' on '+day(listAge)}.`:''}`:'No standard chess games found for this username.';
+  $('msg').textContent=games.length?`${games.length} games loaded. Newest: ${games[0].opp}, ${new Date(games[0].t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. Checked at ${hm(Date.now())}.${listAge?` Chess.com made this list at ${hm(listAge)}${new Date(listAge).toDateString()===new Date().toDateString()?'':' on '+day(listAge)}, so games finished later are not in it yet.`:''}`:'No standard chess games found for this username.';
  }catch(e){const nf=e.message==='404';if(!nf&&!games.length){const o=await dbGet('saved:'+me);if(o?.length)setGames(o)}
   if(!nf&&games.length){$('msg').textContent=`${navigator.onLine===false?'You are offline':'Could not reach Chess.com'}. Showing ${games.length} saved games. Analysis still works.`;$('go').disabled=false;return}
   $('msg').textContent=nf?'Chess.com has no player with that username. Check the spelling.':'Could not reach Chess.com. Check your connection and try again, or add games by hand below.';if(!nf)$('man').open=true}
@@ -152,11 +152,14 @@ function setGames(a){const was=cur?.id,at=ply,fl=flip;owner=me;games=uniq(a).sor
  $('dl').disabled=!games.length;$('all').hidden=!games.length;
  const f=$('ft').value;$('ft').innerHTML='<option value="">All speeds</option>'+[...new Set(games.map(g=>g.speed))].map(s=>`<option>${esc(s)}</option>`).join('');$('ft').value=f;if($('ft').selectedIndex<0)$('ft').value='';
  stats();list();report();const same=games.find(g=>g.id===was);if(games.length){open_(same||games[0],same?at:0);if(same){flip=fl;draw()}}}
+$('pst').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText()}catch{$('man').open=true;$('paste').focus();$('msg').textContent='Your browser did not allow reading the clipboard. Paste the PGN in the box below, then tap Add these games.';return}
+ if(!/^\[Event /m.test(t)){$('msg').textContent=/chess\.com\/(game|live|daily|analysis)/.test(t)?'You copied a link. In Chess.com, open the game, tap Share and copy the PGN instead.':'No PGN on the clipboard. In Chess.com, open the game, tap Share, copy the PGN, then tap Paste game again.';return}
+ $('paste').value=t.replace(/\r/g,'');$('addp').click()};
 $('addp').onclick=async()=>{me=$('user').value.trim().toLowerCase();if(!me){$('msg').textContent='Enter your username first, so the page knows which side you played.';$('user').focus();return}
  LS.set('user',me);let t=$('paste').value;if($('file').files[0])t+='\n\n'+await $('file').files[0].text();
  const n=t.split(/(?=^\[Event ")/m).filter(x=>x.startsWith('[Event')).map(x=>fromPgn(x.trim())).filter(Boolean);
  if(!n.length){$('msg').textContent='No finished standard games by "'+me+'" were found in that PGN.';return}
- n.forEach(g=>g.hand=1);if(owner!==me)games=(await dbGet('saved:'+me))||[];setGames([...n,...games]);$('paste').value='';$('file').value='';$('msg').textContent=n.length+' games added.'};
+ n.forEach(g=>g.hand=1);if(owner!==me)games=(await dbGet('saved:'+me))||[];setGames([...n,...games]);$('paste').value='';$('file').value='';$('msg').textContent=n.length===1?'Game against '+n[0].opp+' added.':n.length+' games added.';if(n.length===1){const k=gkey(n[0]),g=games.find(x=>x.id===n[0].id||gkey(x)===k);if(g){open_(g);enter()}}};
 $('f').onsubmit=e=>{e.preventDefault();load(true)};
 $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([games.map(g=>g.pgn.trim()).join('\n\n\n')+'\n'],{type:'application/x-chess-pgn'}));a.download=me+'-games.pgn';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)};
 
