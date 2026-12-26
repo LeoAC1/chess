@@ -86,7 +86,7 @@ textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-col
 <section><h2>Results</h2><div class="nums" id="nums"></div><div class="two"><div><h3>By color and speed</h3><div id="cs"></div></div><div><h3>Your most played openings</h3><div id="op"></div></div></div>
 <p class="dim">Green is wins, gray is draws. The percentage is points scored, with a draw counting as half.</p></section>
 </div>
-<p class="dim foot">Unofficial tool, not affiliated with Chess.com. Analysis runs on your device with Stockfish 19 (GPLv3, github.com/nmrugg/stockfish.js); rules by chess.js; piece drawings by Colin M.L. Burnett (GPL). Accuracy is an estimate and won't match Chess.com's figure.</p>
+<p class="dim foot">App version: /*BUILD*/. Unofficial tool, not affiliated with Chess.com. Analysis runs on your device with Stockfish 19 (GPLv3, github.com/nmrugg/stockfish.js); rules by chess.js; piece drawings by Colin M.L. Burnett (GPL). Accuracy is an estimate and won't match Chess.com's figure.</p>
 </div>
 <script id="wasm" type="text/plain">/*WASM*/</script>
 <script id="sf" type="text/plain">/*ENGINE*/</script>
@@ -107,8 +107,8 @@ addEventListener('popstate',leave);
 const db=new Promise(r=>{try{const q=indexedDB.open('mcg',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
 const dbGet=async k=>{const d=await db;return d&&new Promise(r=>{const q=d.transaction('m').objectStore('m').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
 const dbSet=async(k,v)=>{const d=await db;try{d&&d.transaction('m','readwrite').objectStore('m').put(v,k)}catch{}};
-async function getJ(u){for(let i=0;;i++){let r;try{r=await fetch(u,{cache:'no-cache'})}catch(e){if(i>1)throw Error('net')}
- if(r?.ok)return r.json();if(r?.status===404||r?.status===410)throw Error('404');if(i>1)throw Error('net');await new Promise(s=>setTimeout(s,1000*(i+1)))}}
+async function getJ(u){for(let i=0;;i++){let r;try{const x=new AbortController,k=setTimeout(()=>x.abort(),12000);try{r=await fetch(u,{cache:'no-cache',signal:x.signal});if(r.ok)return await r.json()}finally{clearTimeout(k)}}catch(e){if(i>1)throw Error('net')}
+ if(r?.status===404||r?.status===410)throw Error('404');if(i>1)throw Error('net');await new Promise(s=>setTimeout(s,1000*(i+1)))}}
 async function load(fresh){
  me=$('user').value.trim().toLowerCase();if(!me||$('go').disabled)return;
  if(owner!==me){games=[];cur=null}
@@ -275,7 +275,7 @@ let seen=Date.now();setInterval(()=>{if(Date.now()-seen<9e5)wake()},6e4);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)seen=Date.now();wake()});addEventListener('online',wake);
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){const had=!!navigator.serviceWorker.controller;
- navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>addEventListener('visibilitychange',()=>document.hidden||r.update().catch(()=>{}))).catch(()=>{});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{const u=()=>document.hidden||r.update().catch(()=>{});addEventListener('visibilitychange',u);$('go').addEventListener('click',u);setInterval(u,12e4)}).catch(()=>{});
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)$('up').hidden=false});$('upb').onclick=()=>location.reload()}
 }
 </script></body></html>
