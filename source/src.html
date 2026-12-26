@@ -109,7 +109,7 @@ const dbGet=async k=>{const d=await db;return d&&new Promise(r=>{const q=d.trans
 const dbSet=async(k,v)=>{const d=await db;try{d&&d.transaction('m','readwrite').objectStore('m').put(v,k)}catch{}};
 async function getJ(u){for(let i=0;;i++){let r;try{r=await fetch(u,{cache:'no-cache'})}catch(e){if(i>1)throw Error('net')}
  if(r?.ok)return r.json();if(r?.status===404||r?.status===410)throw Error('404');if(i>1)throw Error('net');await new Promise(s=>setTimeout(s,1000*(i+1)))}}
-async function load(){
+async function load(fresh){
  me=$('user').value.trim().toLowerCase();if(!me||$('go').disabled)return;
  if(owner!==me){games=[];cur=null}
  lastLoad=Date.now();LS.set('user',me);LS.set('span',$('span').value);$('go').disabled=true;$('msg').textContent='Contacting Chess.com…';
@@ -118,10 +118,10 @@ async function load(){
   for(let i=want.length-1;i>=0;i--){$('msg').textContent=`Getting month ${want.length-i} of ${want.length}…`;
    const m=want[i],last=m===all[all.length-1],d=new Date(),now=m.endsWith(`${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}`);
    let g=(last||now)?null:await dbGet(m);
-   if(!g){g=(await getJ(m)).games||[];if(!last&&!now)dbSet(m,g)}
+   if(!g){g=(await getJ(m+(fresh===true&&(last||now)?'?t='+Math.floor(Date.now()/3e4):''))).games||[];if(!last&&!now)dbSet(m,g)}
    out.push(...g)}
   const next=[...out.map(fromApi).filter(Boolean),...games.filter(g=>g.hand)],key=a=>[...new Set(a.map(g=>g.id))].sort().join();if(owner!==me||key(next)!==key(games))setGames(next);
-  $('msg').textContent=games.length?`${games.length} games loaded. Newest: ${games[0].date}.`:'No standard chess games found for this username.';
+  $('msg').textContent=games.length?`${games.length} games loaded. Newest: ${games[0].opp}, ${new Date(games[0].t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. Checked at ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}.`:'No standard chess games found for this username.';
  }catch(e){const nf=e.message==='404';if(!nf&&!games.length){const o=await dbGet('saved:'+me);if(o?.length)setGames(o)}
   if(!nf&&games.length){$('msg').textContent=`${navigator.onLine===false?'You are offline':'Could not reach Chess.com'}. Showing ${games.length} saved games. Analysis still works.`;$('go').disabled=false;return}
   $('msg').textContent=nf?'Chess.com has no player with that username. Check the spelling.':'Could not reach Chess.com. Check your connection and try again, or add games by hand below.';if(!nf)$('man').open=true}
@@ -150,7 +150,7 @@ $('addp').onclick=async()=>{me=$('user').value.trim().toLowerCase();if(!me){$('m
  const n=t.split(/(?=^\[Event ")/m).filter(x=>x.startsWith('[Event')).map(x=>fromPgn(x.trim())).filter(Boolean);
  if(!n.length){$('msg').textContent='No finished standard games by "'+me+'" were found in that PGN.';return}
  n.forEach(g=>g.hand=1);if(owner!==me)games=(await dbGet('saved:'+me))||[];setGames([...n,...games]);$('paste').value='';$('file').value='';$('msg').textContent=n.length+' games added.'};
-$('f').onsubmit=e=>{e.preventDefault();load()};
+$('f').onsubmit=e=>{e.preventDefault();load(true)};
 $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([games.map(g=>g.pgn.trim()).join('\n\n\n')+'\n'],{type:'application/x-chess-pgn'}));a.download=me+'-games.pgn';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)};
 
 /* results */
