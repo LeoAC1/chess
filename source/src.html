@@ -38,6 +38,23 @@ header{background:var(--field)}
 .g:hover,.g.on{background:var(--field)}.g small{display:block;color:var(--dim);font-size:14px}.Won{color:light-dark(#2a6b3a,#83cf95);font-weight:700}.Lost{color:var(--red);font-weight:700}.Drew{color:var(--dim);font-weight:700}
 textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-color:#b3261e}
 #msg{min-height:24px}#file{width:100%}
+#back,#opts{display:none}#moves{position:relative}#say1 svg{width:22px;height:22px;vertical-align:-5px}
+@media(max-width:800px),(max-height:560px){.main{display:none}
+.play{overflow:hidden}.play header,.play #all,.play .foot{display:none}.play .w{padding:0}
+.play .main{--b:min(100vw - 16px,100vh - 345px);--b:min(100vw - 16px,100dvh - 345px);position:fixed;inset:0;margin:0;padding:6px 8px;background:var(--bg);display:grid;gap:6px;grid-template-columns:52px 52px minmax(0,1fr) 52px;grid-template-rows:44px auto 28px minmax(0,1fr) 46px auto 48px;grid-template-areas:"bk ti ti op" "bw bw bw bw" "gr gr gr gr" "sa sa sa sa" "mv mv mv mv" "pg pg pg pg" "p n go vo"}
+.play .main>div,.play .main .row{display:contents}
+.play #back,.play #opts{display:block;padding:0}#back{grid-area:bk}#opts{grid-area:op}
+.play #gt{grid-area:ti;font-size:17px;margin:0;align-self:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.play #bw{grid-area:bw;width:var(--b);max-width:none;justify-self:center}.play #graph{grid-area:gr;height:28px;margin:0;max-width:none}
+.play #say,.play #gs{grid-area:sa;min-height:0;padding:0;overflow:auto;line-height:1.35}.play #say p{margin:0}.play .hd,.play #say .ev{display:none}
+.play #gs{font-size:16px}.play.told #gs{display:none}
+.play #moves{grid-area:mv;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:4px 6px;max-height:none;scrollbar-width:none}.play #moves>*{flex:none}
+.play #pg{grid-area:pg}.play #b0,.play #b3,.play #flip{display:none}
+.play .main button{max-width:none}.play #b1{grid-area:p}.play #b2{grid-area:n}.play #an,.play #nx{grid-area:go;padding:4px}.play.done #an{display:none}.play #say1{grid-area:vo;padding:0}.play #say1 span{display:none}
+.play #sheet{display:none}.play.opt #sheet{display:block;position:fixed;inset:56px 8px auto 8px;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 8px 30px #0006}.play.opt #flip2{display:block}
+.w>.foot{display:block}.play .w>.foot{display:none}}
+@media(max-height:560px) and (orientation:landscape){.play .main{--b:min(52vw,100vh - 14px);--b:min(52vw,100dvh - 14px);grid-template-columns:var(--b) 52px 52px minmax(0,1fr) 52px;grid-template-rows:44px minmax(0,1fr) 28px 46px auto 48px;grid-template-areas:"bw bk ti ti op" "bw sa sa sa sa" "bw gr gr gr gr" "bw mv mv mv mv" "bw pg pg pg pg" "bw p n go vo"}.play #bw{width:calc(var(--b) - 8px);align-self:center}}
+#flip2{display:none;margin-bottom:10px}
 @media(max-width:800px){.main,.two{grid-template-columns:minmax(0,1fr);gap:16px}.w{padding:14px}}
 </style>
 <style>/*PIECES*/</style></head><body>
@@ -51,23 +68,25 @@ textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-col
 <input type="file" id="file" accept=".pgn,.txt" aria-label="PGN file"><textarea id="paste" aria-label="PGN text"></textarea><button id="addp">Add these games</button></details>
 </div></header>
 <div class="w">
-<div class="main"><div><div id="bw"><div id="rk" aria-hidden="true"></div><div id="sq"><div id="board" aria-label="Chess board"></div><svg id="arr" viewBox="0 0 8 8" aria-hidden="true"></svg></div><div id="fl" aria-hidden="true"></div></div><svg id="graph" hidden role="img" aria-label="Evaluation through the game. Higher is better for White."></svg>
+<div class="main"><div><button id="back" aria-label="Back to games">←</button><button id="opts" aria-label="Options" aria-expanded="false">⋯</button><div id="bw"><div id="rk" aria-hidden="true"></div><div id="sq"><div id="board" aria-label="Chess board"></div><svg id="arr" viewBox="0 0 8 8" aria-hidden="true"></svg></div><div id="fl" aria-hidden="true"></div></div><svg id="graph" hidden role="img" aria-label="Evaluation through the game. Higher is better for White."></svg>
 <div class="row ctl" style="margin-top:10px;max-width:560px"><button id="b0" aria-label="First move">⏮</button><button id="b1" aria-label="Previous move">◀</button><button id="b2" aria-label="Next move">▶</button><button id="b3" aria-label="Last move">⏭</button><button id="flip">Flip</button></div></div>
 <div><h2 id="gt">Pick a game</h2><div id="gs" class="dim">Load your games, then choose one from the list below.</div>
 <div id="say" aria-live="polite"></div>
-<div class="row" style="margin-bottom:10px"><button class="p" id="an" disabled>Analyze this game</button><button id="nx" hidden>Next mistake</button><button id="say1" hidden>Explain aloud</button><a id="lnk" target="_blank" rel="noopener" hidden>Open on Chess.com</a></div>
-<label class="ck" id="autol" hidden><input type="checkbox" id="auto">Read explanations aloud as I step through mistakes</label><label id="vl" hidden style="margin-bottom:12px">Voice<select id="voice"></select></label>
-<progress id="pg" hidden max="1" value="0"></progress><div id="moves" hidden></div><p class="dim" id="key" hidden><span class="Lost">Red ??</span> blunder, <span class="mis">orange ?</span> mistake, ?! inaccuracy<br>Arrows: <span class="cr">red</span> played, <span class="cg">green</span> better, <span class="cb">blue</span> best reply to the red move</p></div></div>
+<div class="row" style="margin-bottom:10px"><button class="p" id="an" disabled>Analyze this game</button><button id="nx" hidden>Next mistake</button><button id="say1" hidden aria-label="Explain aloud"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16 8q3 4 0 8M19 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> <span>Explain aloud</span></button></div>
+<progress id="pg" hidden max="1" value="0"></progress><div id="moves" hidden></div><div id="sheet"><button id="flip2">Flip the board</button><a id="lnk" target="_blank" rel="noopener" hidden>Open on Chess.com</a>
+<label class="ck" id="autol" hidden><input type="checkbox" id="auto">Read explanations aloud as I step through mistakes</label><label id="vl" hidden style="margin-bottom:12px">Voice<select id="voice"></select></label><p class="dim" id="key" hidden><span class="Lost">Red ??</span> blunder, <span class="mis">orange ?</span> mistake, ?! inaccuracy<br>Arrows: <span class="cr">red</span> played, <span class="cg">green</span> better, <span class="cb">blue</span> best reply to the red move</p></div>
+</div></div>
 
 <div id="all" hidden>
+<section><h2>Games</h2><div class="row" style="margin-bottom:8px"><select id="fr" aria-label="Result"><option value="">All results</option><option>Won</option><option>Lost</option><option>Drew</option></select><select id="ft" aria-label="Speed"><option value="">All speeds</option></select></div>
+<div id="list"></div><button id="more" hidden style="margin-top:10px">Show more</button></section>
 <section><h2>What costs you points</h2><p class="dim">The engine replays your most recent games and collects your biggest mistakes. Keep this page open while it works.</p>
 <div class="row"><button class="p" id="batch">Analyze my last 10 games</button><button id="stop" hidden>Stop</button><button id="copy" hidden>Copy report for Claude</button></div>
 <p id="bs" class="dim" role="status"></p><div id="rep"></div></section>
 <section><h2>Results</h2><div class="nums" id="nums"></div><div class="two"><div><h3>By color and speed</h3><div id="cs"></div></div><div><h3>Your most played openings</h3><div id="op"></div></div></div>
 <p class="dim">Green is wins, gray is draws. The percentage is points scored, with a draw counting as half.</p></section>
-<section><h2>Games</h2><div class="row" style="margin-bottom:8px"><select id="fr" aria-label="Result"><option value="">All results</option><option>Won</option><option>Lost</option><option>Drew</option></select><select id="ft" aria-label="Speed"><option value="">All speeds</option></select></div>
-<div id="list"></div><button id="more" hidden style="margin-top:10px">Show more</button></section></div>
-<p class="dim">Unofficial tool, not affiliated with Chess.com. Analysis runs on your device with Stockfish 19 (GPLv3, github.com/nmrugg/stockfish.js); rules by chess.js; piece drawings by Colin M.L. Burnett (GPL). Accuracy is an estimate and won't match Chess.com's figure.</p>
+</div>
+<p class="dim foot">Unofficial tool, not affiliated with Chess.com. Analysis runs on your device with Stockfish 19 (GPLv3, github.com/nmrugg/stockfish.js); rules by chess.js; piece drawings by Colin M.L. Burnett (GPL). Accuracy is an estimate and won't match Chess.com's figure.</p>
 </div>
 <script id="wasm" type="text/plain">/*WASM*/</script>
 <script id="sf" type="text/plain">/*ENGINE*/</script>
@@ -80,6 +99,10 @@ let owner='',games=[],cur=null,ply=0,flip=false,shown=30,busy=false,stopFlag=fal
 const cache=LS.get('an19',{});
 const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
+const small=matchMedia('(max-width:800px),(max-height:560px)'),page=()=>small.matches?5:30,B=document.body.classList;let sy=0;
+function enter(){if(!small.matches){$('board').scrollIntoView({block:'center'});return}if(!B.contains('play')){sy=scrollY;B.add('play');try{history.pushState({play:1},'')}catch{}}draw()}
+function leave(){B.remove('play','opt');if('speechSynthesis'in window)speechSynthesis.cancel();scrollTo(0,sy)}
+addEventListener('popstate',leave);
 /* fetching: finished months are kept in IndexedDB, the newest month is always refreshed */
 const db=new Promise(r=>{try{const q=indexedDB.open('mcg',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
 const dbGet=async k=>{const d=await db;return d&&new Promise(r=>{const q=d.transaction('m').objectStore('m').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
@@ -118,7 +141,7 @@ function fromPgn(p){const W=tag(p,'White').toLowerCase(),B=tag(p,'Black').toLowe
  const w=W===me,r=tag(p,'Result');if(!/^(1-0|0-1|1\/2-1\/2)$/.test(r))return null;
  const tc=tag(p,'TimeControl'),[b,i]=tc.split('+').map(Number),s=b+40*(i||0),t=Date.parse((tag(p,'UTCDate')||tag(p,'Date')).replace(/\./g,'-')+'T'+(tag(p,'UTCTime')||'12:00:00')+'Z');
  const url=tag(p,'Link');return{id:url||W+B+t+p.length,url,pgn:p,w,opp:tag(p,w?'Black':'White'),my:+tag(p,w?'WhiteElo':'BlackElo')||'',or:+tag(p,w?'BlackElo':'WhiteElo')||'',res:r[0]==='1'&&r[1]==='/'?'Drew':(r==='1-0')===w?'Won':'Lost',how:'',t:t||0,date:day(t),speed:tc.includes('/')?'daily':!s?'other':s<180?'bullet':s<600?'blitz':'rapid',op:opening(p)}}
-function setGames(a){const was=cur?.id,at=ply,fl=flip;owner=me;const m=new Map;a.forEach(g=>m.set(g.id,g));games=[...m.values()].sort((x,y)=>y.t-x.t);shown=30;dbSet('saved:'+me,games.map(({mv,fen,black0,bad,...g})=>g));
+function setGames(a){const was=cur?.id,at=ply,fl=flip;owner=me;const m=new Map;a.forEach(g=>m.set(g.id,g));games=[...m.values()].sort((x,y)=>y.t-x.t);shown=page();dbSet('saved:'+me,games.map(({mv,fen,black0,bad,...g})=>g));
  $('dl').disabled=!games.length;$('all').hidden=!games.length;
  const f=$('ft').value;$('ft').innerHTML='<option value="">All speeds</option>'+[...new Set(games.map(g=>g.speed))].map(s=>`<option>${esc(s)}</option>`).join('');$('ft').value=f;if($('ft').selectedIndex<0)$('ft').value='';
  stats();list();report();const same=games.find(g=>g.id===was);if(games.length){open_(same||games[0],same?at:0);if(same){flip=fl;draw()}}}
@@ -140,8 +163,8 @@ function stats(){if(!games.length)return;const s=score(games);$('nums').innerHTM
 function list(){const a=games.filter(g=>(!$('fr').value||g.res===$('fr').value)&&(!$('ft').value||g.speed===$('ft').value));
  $('list').innerHTML=a.slice(0,shown).map(g=>`<button class="g${g===cur?' on':''}" data-i="${games.indexOf(g)}"><span class="${g.res}">${g.res}</span><span>${esc(g.opp)} ${g.or?`(${esc(g.or)})`:''}<small>${g.w?'White':'Black'}, ${esc(named(g.op))}</small></span><small>${esc(g.date)}<br>${esc(g.speed)}${cache[g.id]?', analyzed':''}</small></button>`).join('')||'<p>No games match these filters.</p>';
  $('more').hidden=a.length<=shown}
-$('fr').onchange=$('ft').onchange=()=>{shown=30;list()};$('more').onclick=()=>{shown+=50;list()};
-$('list').onclick=e=>{const b=e.target.closest('.g');if(b){open_(games[b.dataset.i]);$('board').scrollIntoView({block:'center'})}};
+$('fr').onchange=$('ft').onchange=()=>{shown=page();list()};$('more').onclick=()=>{shown+=50;list()};
+$('list').onclick=e=>{const b=e.target.closest('.g');if(b){open_(games[b.dataset.i]);enter()}};
 
 /* replay */
 function parse(g){if(g.mv)return g;const c=new Chess;if(!c.load_pgn(g.pgn,{sloppy:true})){g.mv=[];g.fen=[START];g.bad=1;return g}
@@ -190,17 +213,18 @@ function draw(){if(!cur){board(START);return}const a=cache[cur.id],mine=i=>(cur.
  const k=ply-1,j=a&&ply&&judge(a,k,cur);
  board(cur.fen[ply],ply?cur.mv[k]:null,j&&j.c?a.b[k]:null,a&&a.b[ply]);
  $('moves').innerHTML=cur.mv.map((m,i)=>{const q=a?judge(a,i,cur).c:0;return(i%2===(cur.black0?1:0)||!i?`<span>${mvNo(cur,i)}</span>`:'')+`<button data-p="${i+1}" class="${ply===i+1?'cur ':''}${['','','m','b'][q]}">${fig(m.san)}${['','?!','?','??'][q]}</button>`}).join('');
- const e=$('moves').querySelector('.cur');if(e)$('moves').scrollTop=e.offsetTop-$('moves').offsetTop-100;
+ const e=$('moves').querySelector('.cur');$('moves').scrollTop=e?e.offsetTop-100:0;$('moves').scrollLeft=e?e.offsetLeft-$('moves').clientWidth/2+e.offsetWidth/2:0;
  const ex=j&&j.c?explain(cur,a,k):'';$('say1').hidden=!TTS||!ex;$('autol').hidden=!TTS||!a;$('vl').hidden=!TTS||!a||!voices.length;const key=ex?cur.id+k:'';if(key!==said){said=key;if(TTS){speechSynthesis.cancel();if(ex&&$('auto').checked)speak(ex)}}$('say1').onclick=()=>speak(ex);
  let t='';if(cur.bad)t='This game could not be read.';else if(a&&!ply){const s=summ(cur,a);t=`<b>Your estimated accuracy: ${s.acc}%.</b> ${s.n[3]} blunders, ${s.n[2]} mistakes, ${s.n[1]} inaccuracies.`}
  else if(j){const w=['','Inaccuracy','Mistake','Blunder'][j.c],who=mine(k)?'You':'Your opponent';
-  t=j.c?`<b class="cr">${mvNo(cur,k)} ${fig(cur.mv[k].san)}</b> ${w}. Better: <b class="cg">${fig(san(cur.fen[k],a.b[k]))}</b><p>${paint(ex)}</p>`:`<b>${mvNo(cur,k)} ${fig(cur.mv[k].san)}</b> ${who} played a sound move.<br>`;t+=`<span class="dim">Evaluation: ${cpT(a.e[k])} before, ${cpT(a.e[k+1])} after. Plus favors White.</span>`}
- $('say').innerHTML=t;$('an').disabled=busy||!!a||!cur.mv.length;$('an').textContent=a?'Analyzed':'Analyze this game';$('nx').hidden=$('key').hidden=!a;graph(a);
+  t=j.c?`<span class="hd"><b class="cr">${mvNo(cur,k)} ${fig(cur.mv[k].san)}</b> ${w}. Better: <b class="cg">${fig(san(cur.fen[k],a.b[k]))}</b></span><p>${paint(ex)}</p>`:`<b>${mvNo(cur,k)} ${fig(cur.mv[k].san)}</b> ${who} played a sound move.<br>`;t+=`<span class="dim ev">Evaluation: ${cpT(a.e[k])} before, ${cpT(a.e[k+1])} after. Plus favors White.</span>`}
+ $('say').innerHTML=t;B.toggle('told',!!t);B.toggle('done',!!a);fit();$('an').disabled=busy||!!a||!cur.mv.length;$('an').textContent=a?'Analyzed':'Analyze this game';$('nx').hidden=$('key').hidden=!a;graph(a);
  $('b0').disabled=$('b1').disabled=!ply;$('b2').disabled=$('b3').disabled=ply>=cur.mv.length}
 function graph(a){const s=$('graph');s.toggleAttribute('hidden',!a);if(!a)return;const n=a.e.length-1||1,W=600;s.setAttribute('viewBox',`0 0 ${W} 90`);s.setAttribute('preserveAspectRatio','none');
  s.innerHTML=`<path fill="#f3e6d3" d="M0 90 ${a.e.map((v,i)=>`L${i/n*W} ${90-.9*win(v)}`).join(' ')} L${W} 90Z"/><path stroke="#b0714c" d="M0 45H${W}"/><path stroke="#d9822b" stroke-width="3" d="M${ply/n*W} 0V90"/>`}
 const step=p=>{if(cur){ply=Math.max(0,Math.min(cur.mv.length,p));draw()}};
-$('b0').onclick=()=>step(0);$('b1').onclick=()=>step(ply-1);$('b2').onclick=()=>step(ply+1);$('b3').onclick=()=>step(1e4);$('flip').onclick=()=>{flip=!flip;draw()};
+$('b0').onclick=()=>step(0);$('b1').onclick=()=>step(ply-1);$('b2').onclick=()=>step(ply+1);$('b3').onclick=()=>step(1e4);$('flip').onclick=$('flip2').onclick=()=>{flip=!flip;B.remove('opt');draw()};$('back').onclick=()=>{if(history.state?.play)history.back();else leave()};$('opts').onclick=e=>{e.stopPropagation();$('opts').setAttribute('aria-expanded',B.toggle('opt'))};addEventListener('click',e=>{if(B.contains('opt')&&!e.target.closest('#sheet'))B.remove('opt')});
+addEventListener('resize',()=>cur&&fit());function fit(){const e=$('say');e.style.fontSize='';if(!B.contains('play')||!small.matches)return;for(let f=17;f>=12;f-=.5){e.style.fontSize=f+'px';if(e.scrollHeight<=e.clientHeight+1)break}}
 $('moves').onclick=e=>{const b=e.target.closest('button');if(b)step(+b.dataset.p)};
 $('graph').onclick=e=>{const r=$('graph').getBoundingClientRect();step(Math.round((e.clientX-r.left)/r.width*cur.mv.length))};
 $('nx').onclick=()=>{const a=cache[cur.id],n=cur.mv.length;for(let d=0;d<n;d++){const i=(ply+d)%n;if((cur.fen[i].split(' ')[1]==='w')===cur.w&&judge(a,i,cur).c>1)return step(i+1)}$('say').textContent='You made no mistakes or blunders in this game.'};
@@ -233,7 +257,7 @@ function report(){const a=games.filter(g=>cache[g.id]);$('copy').hidden=!a.lengt
  $('rep').innerHTML=`<div class="nums"><div><b>${k?Math.round(s/k):0}%</b>estimated accuracy</div><div><b>${(n[3]/G).toFixed(1)}</b>blunders per game</div><div><b>${(n[2]/G).toFixed(1)}</b>mistakes per game</div><div><b>${G}</b>games analyzed</div></div>
  <div class="two"><div><h3>Mistakes and blunders per 100 moves</h3>${P.map(p=>`<div class="bar"><span>${p[0]}</span><span class="trk"><i style="background:#b3261e;width:${100*p[1]/mx}%"></i></span><span>${p[1].toFixed(1)}</span></div>`).join('')}</div>
  <div><h3>Your costliest moves</h3>${bad.slice(0,8).map((b,i)=>`<button class="g" data-b="${i}"><span class="${b.c>2?'Lost':'mis'}">${fig(b.g.mv[b.i].san)}</span><span>Better: ${fig(san(b.g.fen[b.i],b.best))}<small>Move ${mvNo(b.g,b.i).replace(/\D/g,'')} against ${esc(b.g.opp)}</small></span><small>${phase(b.g,b.i)}</small></button>`).join('')||'<p>No mistakes or blunders found.</p>'}</div></div>`;
- $('rep').onclick=e=>{const b=e.target.closest('[data-b]');if(b){const x=bad[b.dataset.b];open_(x.g,x.i+1);$('board').scrollIntoView({block:'center'})}};
+ $('rep').onclick=e=>{const b=e.target.closest('[data-b]');if(b){const x=bad[b.dataset.b];open_(x.g,x.i+1);enter()}};
  repText=`Please coach me based on this report from my chess games.\nPlayer: ${me}. ${G} games analyzed with Stockfish 19. Estimated accuracy ${Math.round(s/k)}%. Per game: ${(n[3]/G).toFixed(1)} blunders, ${(n[2]/G).toFixed(1)} mistakes.\nMistakes and blunders per 100 moves: ${P.map(p=>p[0]+' '+p[1].toFixed(1)).join(', ')}.\nMost played openings: ${group(games,g=>named(family(g.op))+(g.w?' as White':' as Black')).slice(0,6).map(([o,x])=>`${o} ${score(x).p}% of ${x.length}`).join('; ')}.\nCostliest moves:\n${bad.slice(0,10).map(b=>`- ${line(b)} (better ${san(b.g.fen[b.i],b.best)}), ${named(b.g.op)}, position before: ${b.g.fen[b.i]}`).join('\n')}`}
 $('copy').onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(repText)}catch{const t=document.createElement('textarea');t.value=repText;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}$('copy').textContent=ok?'Copied':'Copying was blocked';setTimeout(()=>$('copy').textContent='Copy report for Claude',2500)};
 
