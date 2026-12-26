@@ -38,7 +38,7 @@ header{background:var(--field)}
 .g:hover,.g.on{background:var(--field)}.g small{display:block;color:var(--dim);font-size:14px}.Won{color:light-dark(#2a6b3a,#83cf95);font-weight:700}.Lost{color:var(--red);font-weight:700}.Drew{color:var(--dim);font-weight:700}
 textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-color:#b3261e}
 #msg{min-height:24px}#file{width:100%}
-#back,#opts{display:none}#moves{position:relative}#say1 svg{width:22px;height:22px;vertical-align:-5px}
+#back,#opts{display:none}#moves{position:relative}#say1.mute .on,#say1:not(.mute) .off{display:none}#say1.mute{color:var(--dim)}#say1 svg{width:22px;height:22px;vertical-align:-5px}
 @media(max-width:800px),(max-height:560px){.main{display:none}
 .play{overflow:hidden}.play header,.play #all,.play .foot{display:none}.play .w{padding:0}
 .play .main{--b:min(100vw - 16px,100vh - 345px);--b:min(100vw - 16px,100dvh - 345px);position:fixed;inset:0;margin:0;padding:6px 8px;background:var(--bg);display:grid;gap:6px;grid-template-columns:52px 52px minmax(0,1fr) 52px;grid-template-rows:44px auto 28px minmax(0,1fr) 46px auto 48px;grid-template-areas:"bk ti ti op" "bw bw bw bw" "gr gr gr gr" "sa sa sa sa" "mv mv mv mv" "pg pg pg pg" "p n go vo"}
@@ -72,9 +72,9 @@ textarea{width:100%;min-height:110px;margin:8px 0}progress{width:100%;accent-col
 <div class="row ctl" style="margin-top:10px;max-width:560px"><button id="b0" aria-label="First move">⏮</button><button id="b1" aria-label="Previous move">◀</button><button id="b2" aria-label="Next move">▶</button><button id="b3" aria-label="Last move">⏭</button><button id="flip">Flip</button></div></div>
 <div><h2 id="gt">Pick a game</h2><div id="gs" class="dim">Load your games, then choose one from the list below.</div>
 <div id="say" aria-live="polite"></div>
-<div class="row" style="margin-bottom:10px"><button class="p" id="an" disabled>Analyze this game</button><button id="nx" hidden>Next mistake</button><button id="say1" hidden aria-label="Explain aloud"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16 8q3 4 0 8M19 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> <span>Explain aloud</span></button></div>
+<div class="row" style="margin-bottom:10px"><button class="p" id="an" disabled>Analyze this game</button><button id="nx" hidden>Next mistake</button><button id="say1" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"/><path class="on" d="M16 8q3 4 0 8M19 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> <span></span></button></div>
 <progress id="pg" hidden max="1" value="0"></progress><div id="moves" hidden></div><div id="sheet"><button id="flip2">Flip the board</button><a id="lnk" target="_blank" rel="noopener" hidden>Open on Chess.com</a>
-<label class="ck" id="autol" hidden><input type="checkbox" id="auto">Read explanations aloud as I step through mistakes</label><label id="vl" hidden style="margin-bottom:12px">Voice<select id="voice"></select></label><p class="dim" id="key" hidden><span class="Lost">Red ??</span> blunder, <span class="mis">orange ?</span> mistake, ?! inaccuracy<br>Arrows: <span class="cr">red</span> played, <span class="cg">green</span> better, <span class="cb">blue</span> best reply to the red move</p></div>
+<label id="vl" hidden style="margin-bottom:12px">Voice<select id="voice"></select></label><p class="dim" id="key" hidden><span class="Lost">Red ??</span> blunder, <span class="mis">orange ?</span> mistake, ?! inaccuracy<br>Arrows: <span class="cr">red</span> played, <span class="cg">green</span> better, <span class="cb">blue</span> best reply to the red move</p></div>
 </div></div>
 
 <div id="all" hidden>
@@ -199,13 +199,13 @@ function explain(g,a,i){const j=judge(a,i,g);if(!j.c)return null;const w=g.fen[i
  const A=state(p0),Z=state(p1);o.push(A===Z?`${You} ${me?'were':'was'} ${A} before and still ${me?'are':'is'}, but by ${p0>58?'less':'a different margin'}.`:`${You} went from ${A} to ${Z}.`);
  if(A===Z&&p0<=58)o[o.length-1]=`The position was already ${A} for ${me?'you':'your opponent'}, and this made it harder.`;
  return o.join(' ')}
-const TTS='speechSynthesis'in window;let said='';
+const TTS='speechSynthesis'in window;let said='',now='',sound=LS.get('auto',false);
 let voices=[];
 /* the most human-sounding voices first; novelty and basic ones last */
 const rank=v=>(/natural|neural|premium/i.test(v.name)?50:/enhanced|siri/i.test(v.name)?40:/google/i.test(v.name)?30:/samantha|ava|allison|daniel|karen|serena/i.test(v.name)?20:/espeak|compact|eloquence|albert|bad news|bahh|bells|boing|bubbles|cellos|fred|jester|junior|organ|ralph|superstar|trinoids|whisper|wobble|zarvox/i.test(v.name)?-20:0)+(/en[-_]US/i.test(v.lang)?3:/en[-_]GB/i.test(v.lang)?2:0);
 function fillVoices(){if(!TTS)return;voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)).sort((a,b)=>rank(b)-rank(a));const p=LS.get('voice','');$('voice').innerHTML=voices.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)}</option>`).join('');if(voices.some(v=>v.voiceURI===p))$('voice').value=p;$('vl').hidden=!voices.length||!cur||!cache[cur.id]}
 let hold=[];
-function speak(t){if(!TTS)return;t=plain(t);speechSynthesis.cancel();let v=voices.find(v=>v.voiceURI===$('voice').value);if(navigator.onLine===false&&v&&!v.localService)v=voices.find(v=>v.localService)||v;
+function speak(t){if(!TTS||!sound)return;t=plain(t);speechSynthesis.cancel();let v=voices.find(v=>v.voiceURI===$('voice').value);if(navigator.onLine===false&&v&&!v.localService)v=voices.find(v=>v.localService)||v;
  hold=t.split(/(?<=\.) /).map(x=>{const u=new SpeechSynthesisUtterance(x.replace(/\b([a-h])([1-8])\b/g,(_,f,n)=>f.toUpperCase()+n));u.lang=v?v.lang:'en-US';if(v)u.voice=v;speechSynthesis.speak(u);return u})}
 const cpT=v=>Math.abs(v)>9000?(v>0?'White':'Black')+' has a forced mate':(v>0?'+':'')+(v/100).toFixed(1);
 function san(fen,u){const m=new Chess(fen).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});return m?m.san:u}
@@ -214,7 +214,7 @@ function draw(){if(!cur){board(START);return}const a=cache[cur.id],mine=i=>(cur.
  board(cur.fen[ply],ply?cur.mv[k]:null,j&&j.c?a.b[k]:null,a&&a.b[ply]);
  $('moves').innerHTML=cur.mv.map((m,i)=>{const q=a?judge(a,i,cur).c:0;return(i%2===(cur.black0?1:0)||!i?`<span>${mvNo(cur,i)}</span>`:'')+`<button data-p="${i+1}" class="${ply===i+1?'cur ':''}${['','','m','b'][q]}">${fig(m.san)}${['','?!','?','??'][q]}</button>`}).join('');
  const e=$('moves').querySelector('.cur');$('moves').scrollTop=e?e.offsetTop-100:0;$('moves').scrollLeft=e?e.offsetLeft-$('moves').clientWidth/2+e.offsetWidth/2:0;
- const ex=j&&j.c?explain(cur,a,k):'';$('say1').hidden=!TTS||!ex;$('autol').hidden=!TTS||!a;$('vl').hidden=!TTS||!a||!voices.length;const key=ex?cur.id+k:'';if(key!==said){said=key;if(TTS){speechSynthesis.cancel();if(ex&&$('auto').checked)speak(ex)}}$('say1').onclick=()=>speak(ex);
+ const ex=j&&j.c?explain(cur,a,k):'';$('say1').hidden=!TTS||!a;now=ex;$('vl').hidden=!TTS||!a||!voices.length;const key=ex?cur.id+k:'';if(key!==said){said=key;if(TTS){speechSynthesis.cancel();if(ex)speak(ex)}}
  let t='';if(cur.bad)t='This game could not be read.';else if(a&&!ply){const s=summ(cur,a);t=`<b>Your estimated accuracy: ${s.acc}%.</b> ${s.n[3]} blunders, ${s.n[2]} mistakes, ${s.n[1]} inaccuracies.`}
  else if(j){const w=['','Inaccuracy','Mistake','Blunder'][j.c],who=mine(k)?'You':'Your opponent';
   t=j.c?`<span class="hd"><b class="cr">${mvNo(cur,k)} ${fig(cur.mv[k].san)}</b> ${w}. Better: <b class="cg">${fig(san(cur.fen[k],a.b[k]))}</b></span><p>${paint(ex)}</p>`:`<b>${mvNo(cur,k)} ${fig(cur.mv[k].san)}</b> ${who} played a sound move.<br>`;t+=`<span class="dim ev">Evaluation: ${cpT(a.e[k])} before, ${cpT(a.e[k+1])} after. Plus favors White.</span>`}
@@ -263,7 +263,9 @@ function report(){const a=games.filter(g=>cache[g.id]);$('copy').hidden=!a.lengt
  repText=`Please coach me based on this report from my chess games.\nPlayer: ${me}. ${G} games analyzed with Stockfish 19. Estimated accuracy ${Math.round(s/k)}%. Per game: ${(n[3]/G).toFixed(1)} blunders, ${(n[2]/G).toFixed(1)} mistakes.\nMistakes and blunders per 100 moves: ${P.map(p=>p[0]+' '+p[1].toFixed(1)).join(', ')}.\nMost played openings: ${group(games,g=>named(family(g.op))+(g.w?' as White':' as Black')).slice(0,6).map(([o,x])=>`${o} ${score(x).p}% of ${x.length}`).join('; ')}.\nCostliest moves:\n${bad.slice(0,10).map(b=>`- ${line(b)} (better ${san(b.g.fen[b.i],b.best)}), ${named(b.g.op)}, position before: ${b.g.fen[b.i]}`).join('\n')}`}
 $('copy').onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(repText)}catch{const t=document.createElement('textarea');t.value=repText;document.body.append(t);t.select();ok=document.execCommand('copy');t.remove()}$('copy').textContent=ok?'Copied':'Copying was blocked';setTimeout(()=>$('copy').textContent='Copy report for Claude',2500)};
 
-$('auto').checked=LS.get('auto',false);$('auto').onchange=()=>{LS.set('auto',$('auto').checked);if(!$('auto').checked)speechSynthesis.cancel()};if(TTS){fillVoices();speechSynthesis.addEventListener?.('voiceschanged',fillVoices);$('voice').onchange=()=>{LS.set('voice',$('voice').value);speak('Knight to f3 was a good move.')}}
+$('say1').onclick=()=>{sound=!sound;LS.set('auto',sound);if(TTS)speechSynthesis.cancel();showSound();if(sound&&now)speak(now)};
+const showSound=()=>{const b=$('say1');b.classList.toggle('mute',!sound);b.lastElementChild.textContent=sound?'Sound on':'Sound off';b.setAttribute('aria-label',sound?'Sound is on. Mute':'Sound is off. Unmute')};showSound();
+if(TTS){fillVoices();speechSynthesis.addEventListener?.('voiceschanged',fillVoices);$('voice').onchange=()=>{LS.set('voice',$('voice').value);speak('Knight to f3 was a good move.')}}
 $('user').value=LS.get('user','');$('span').value=LS.get('span','3');draw();
 (async()=>{me=$('user').value;if(!me)return;const o=await dbGet('saved:'+me);if(o?.length)setGames(o);load()})();
 /* coming back to the app fetches new games by itself */
