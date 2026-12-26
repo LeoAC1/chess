@@ -107,21 +107,24 @@ addEventListener('popstate',leave);
 const db=new Promise(r=>{try{const q=indexedDB.open('mcg',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
 const dbGet=async k=>{const d=await db;return d&&new Promise(r=>{const q=d.transaction('m').objectStore('m').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()})};
 const dbSet=async(k,v)=>{const d=await db;try{d&&d.transaction('m','readwrite').objectStore('m').put(v,k)}catch{}};
-async function getJ(u){for(let i=0;;i++){let r;try{const x=new AbortController,k=setTimeout(()=>x.abort(),12000);try{r=await fetch(u,{cache:'no-cache',signal:x.signal});if(r.ok)return await r.json()}finally{clearTimeout(k)}}catch(e){if(i>1)throw Error('net')}
+let listAge='';
+async function getJ(u,text){for(let i=0;;i++){let r;try{const x=new AbortController,k=setTimeout(()=>x.abort(),12000);try{r=await fetch(u,{cache:'no-cache',signal:x.signal});if(r.ok){const m=Date.parse(r.headers.get('last-modified')||'');if(text!==undefined&&m)listAge=Math.max(+listAge||0,m);return await(text?r.text():r.json())}}finally{clearTimeout(k)}}catch(e){if(i>1)throw Error('net')}
  if(r?.status===404||r?.status===410)throw Error('404');if(i>1)throw Error('net');await new Promise(s=>setTimeout(s,1000*(i+1)))}}
 async function load(fresh){
  me=$('user').value.trim().toLowerCase();if(!me||$('go').disabled)return;
  if(owner!==me){games=[];cur=null}
  lastLoad=Date.now();LS.set('user',me);LS.set('span',$('span').value);$('go').disabled=true;$('msg').textContent='Contacting Chess.com…';
  try{const all=(await getJ(`https://api.chess.com/pub/player/${encodeURIComponent(me)}/games/archives`)).archives||[];
-  const want=all.slice(-+$('span').value),out=[];
+  const want=all.slice(-+$('span').value),out=[];let extra=[];const from=want.length?Date.UTC(...want[0].split('/').slice(-2).map((x,i)=>x-i)):0;
   for(let i=want.length-1;i>=0;i--){$('msg').textContent=`Getting month ${want.length-i} of ${want.length}…`;
    const m=want[i],last=m===all[all.length-1],d=new Date(),now=m.endsWith(`${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}`);
    let g=(last||now)?null:await dbGet(m);
-   if(!g){g=(await getJ(m+(fresh===true&&(last||now)?'?t='+Math.floor(Date.now()/3e4):''))).games||[];if(!last&&!now)dbSet(m,g)}
+   if(!g){const top=last||now;if(top)listAge='';g=(await getJ(m+(top?'?t='+Math.floor(Date.now()/3e4):''),top?false:undefined)).games||[];
+    /* the same month as PGN is stored separately at Chess.com and can be newer */
+    if(top)try{const t=await getJ(m+'/pgn?t='+Math.floor(Date.now()/3e4),true);extra=t.split(/(?=^\[Event ")/m).filter(x=>x.startsWith('[Event')).map(x=>fromPgn(x.trim())).filter(Boolean)}catch{};if(!last&&!now)dbSet(m,g)}
    out.push(...g)}
-  const next=[...out.map(fromApi).filter(Boolean),...games.filter(g=>g.hand)],key=a=>[...new Set(a.map(g=>g.id))].sort().join();if(owner!==me||key(next)!==key(games))setGames(next);
-  $('msg').textContent=games.length?`${games.length} games loaded. Newest: ${games[0].opp}, ${new Date(games[0].t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. Checked at ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}.`:'No standard chess games found for this username.';
+  const next=uniq([...out.map(fromApi).filter(Boolean),...extra,...games.filter(g=>g.hand||g.t>=from)]),key=a=>[...new Set(a.map(g=>g.id))].sort().join();if(owner!==me||key(next)!==key(games))setGames(next);
+  $('msg').textContent=games.length?`${games.length} games loaded. Newest: ${games[0].opp}, ${new Date(games[0].t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}. Checked at ${hm(Date.now())}.${listAge?` Chess.com's list was made at ${hm(listAge)}${new Date(listAge).toDateString()===new Date().toDateString()?'':' on '+day(listAge)}.`:''}`:'No standard chess games found for this username.';
  }catch(e){const nf=e.message==='404';if(!nf&&!games.length){const o=await dbGet('saved:'+me);if(o?.length)setGames(o)}
   if(!nf&&games.length){$('msg').textContent=`${navigator.onLine===false?'You are offline':'Could not reach Chess.com'}. Showing ${games.length} saved games. Analysis still works.`;$('go').disabled=false;return}
   $('msg').textContent=nf?'Chess.com has no player with that username. Check the spelling.':'Could not reach Chess.com. Check your connection and try again, or add games by hand below.';if(!nf)$('man').open=true}
@@ -134,14 +137,18 @@ const ALT={'ruy lopez':'Spanish Opening','petrovs defense':'Russian Game','scand
 const named=n=>{const f=family(n),a=ALT[f.normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').toLowerCase()],r=n.slice(f.length).replace(/^ Opening\b/,'').replace(/^ with 1 [a-h]\d/i,'').trim();return(f+(a?` (${a})`:'')+(r?', '+r:'')).replace(/\b(Bishop|King|Queen|Petrov|Alekhine|Owen|Bird|Anderssen)s\b/g,"$1's")};
 const DR=['agreed','repetition','stalemate','insufficient','50move','timevsinsufficient'];
 const HOW={checkmated:'by checkmate',timeout:'on time',resigned:'by resignation',abandoned:'by abandonment',agreed:'by agreement',repetition:'by repetition',stalemate:'by stalemate',insufficient:'by insufficient material','50move':'by the 50-move rule',timevsinsufficient:'on time against insufficient material'};
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 const day=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
 function fromApi(g){if(g.rules!=='chess'||!g.pgn)return null;const w=g.white.username.toLowerCase()===me,a=w?g.white:g.black,b=w?g.black:g.white;
  return{id:g.url,url:g.url,pgn:g.pgn,w,opp:b.username,my:a.rating,or:b.rating,res:a.result==='win'?'Won':DR.includes(a.result)?'Drew':'Lost',how:HOW[a.result==='win'?b.result:a.result]||'',t:g.end_time*1000,date:day(g.end_time*1000),speed:g.time_class,op:opening(g.pgn)}}
 function fromPgn(p){const W=tag(p,'White').toLowerCase(),B=tag(p,'Black').toLowerCase(),v=tag(p,'Variant');if((W!==me&&B!==me)||(v&&v!=='Standard'))return null;
  const w=W===me,r=tag(p,'Result');if(!/^(1-0|0-1|1\/2-1\/2)$/.test(r))return null;
  const tc=tag(p,'TimeControl'),[b,i]=tc.split('+').map(Number),s=b+40*(i||0),t=Date.parse((tag(p,'UTCDate')||tag(p,'Date')).replace(/\./g,'-')+'T'+(tag(p,'UTCTime')||'12:00:00')+'Z');
- const url=tag(p,'Link');return{id:url||W+B+t+p.length,url,pgn:p,w,opp:tag(p,w?'Black':'White'),my:+tag(p,w?'WhiteElo':'BlackElo')||'',or:+tag(p,w?'BlackElo':'WhiteElo')||'',res:r[0]==='1'&&r[1]==='/'?'Drew':(r==='1-0')===w?'Won':'Lost',how:'',t:t||0,date:day(t),speed:tc.includes('/')?'daily':!s?'other':s<180?'bullet':s<600?'blitz':'rapid',op:opening(p)}}
-function setGames(a){const was=cur?.id,at=ply,fl=flip;owner=me;const m=new Map;a.forEach(g=>m.set(g.id,g));games=[...m.values()].sort((x,y)=>y.t-x.t);shown=page();dbSet('saved:'+me,games.map(({mv,fen,black0,bad,...g})=>g));
+ const url=tag(p,'Link');return{id:url||W+B+t+p.length,url,pgn:p,w,opp:tag(p,w?'Black':'White'),my:+tag(p,w?'WhiteElo':'BlackElo')||'',or:+tag(p,w?'BlackElo':'WhiteElo')||'',res:r[0]==='1'&&r[1]==='/'?'Drew':(r==='1-0')===w?'Won':'Lost',how:(tag(p,'Termination').match(/ (by \w+|on time)\b.*$/)||[])[1]||'',t:Date.parse(tag(p,'EndDate').replace(/\./g,'-')+'T'+tag(p,'EndTime')+'Z')||t||0,date:day(t),speed:tc.includes('/')?'daily':!s?'other':s<180?'bullet':s<600?'blitz':'rapid',op:opening(p)}}
+const gkey=g=>['UTCDate','UTCTime','White','Black'].map(t=>tag(g.pgn,t).toLowerCase()).join('|');
+/* one entry per game, whichever source it came from; analysis follows the entry that is kept */
+function uniq(a){const m=new Map;for(const g of a){const k=tag(g.pgn,'UTCTime')?gkey(g):g.id,o=m.get(k);if(!o)m.set(k,g);else if(cache[g.id]&&!cache[o.id])cache[o.id]=cache[g.id]}return[...m.values()]}
+function setGames(a){const was=cur?.id,at=ply,fl=flip;owner=me;games=uniq(a).sort((x,y)=>y.t-x.t);shown=page();dbSet('saved:'+me,games.map(({mv,fen,black0,bad,...g})=>g));
  $('dl').disabled=!games.length;$('all').hidden=!games.length;
  const f=$('ft').value;$('ft').innerHTML='<option value="">All speeds</option>'+[...new Set(games.map(g=>g.speed))].map(s=>`<option>${esc(s)}</option>`).join('');$('ft').value=f;if($('ft').selectedIndex<0)$('ft').value='';
  stats();list();report();const same=games.find(g=>g.id===was);if(games.length){open_(same||games[0],same?at:0);if(same){flip=fl;draw()}}}
